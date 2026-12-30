@@ -19,7 +19,6 @@ let page = false;
 let tokensAsked = 0;
 let lastToken = "";
 let url = "";
-let audience = "";
 
 const server = createServer(async (req, res) => {
   const target = new URL(req.url ?? "/", url);
@@ -46,7 +45,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   const env: Env = {
-    AUDIENCE: audience,
+    AUDIENCE: url,
     OWNER_IDS: "7",
     REF: "refs/heads/main",
     MAIL_FROM: "facteur@ci.example.com",
@@ -61,7 +60,6 @@ const server = createServer(async (req, res) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-audience = url;
 after(() => server.close());
 
 async function run(env: Record<string, string>) {
@@ -147,9 +145,7 @@ test("fails when something else than the Worker answers", async () => {
 
 test("accepts a url with a slash at the end", async () => {
   sent.length = 0;
-  audience = `${url}/`;
-  const { code, err } = await run({ FACTEUR_URL: audience });
-  audience = url;
+  const { code, err } = await run({ FACTEUR_URL: `${url}/` });
   assert.equal(code, 0, err);
   assert.equal(sent.length, 1);
 });

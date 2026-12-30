@@ -13,6 +13,9 @@ if ! [[ "$FACTEUR_URL" =~ ^https:// || "$FACTEUR_URL" =~ ^http://127\.0\.0\.1:[0
   exit 1
 fi
 
+# The Worker's AUDIENCE has no slash at the end, and it has to match exactly.
+FACTEUR_URL=${FACTEUR_URL%/}
+
 answer=$(mktemp)
 trap 'rm -f "$answer"' EXIT
 
@@ -40,7 +43,7 @@ echo "::add-mask::$token"
 status=0
 jq -n --arg title "$FACTEUR_TITLE" --arg text "$FACTEUR_TEXT" \
   '{title: $title[:500], text: $text[:10001]}' |
-  request "$token" -H 'Content-Type: application/json' --data-binary @- "${FACTEUR_URL%/}/" || status=$?
+  request "$token" -H 'Content-Type: application/json' --data-binary @- "$FACTEUR_URL/" || status=$?
 cat "$answer"
 echo
 # A redirect or some other page is no error for curl, but it sent no mail.
