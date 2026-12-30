@@ -1,0 +1,24 @@
+[tools]
+aube = { version = "latest", minimum_release_age = "0s" }
+node = "24"
+shellcheck = "latest"
+
+[tasks.install]
+run = "aube install --frozen-lockfile"
+
+[tasks.test]
+depends = ["install"]
+run = "node --test 'test/*.test.ts'"
+
+[tasks.lint]
+depends = ["install"]
+run = [
+  "aube exec tsc",
+  "shellcheck send.sh",
+  "aube exec wrangler deploy --dry-run --config wrangler.example.jsonc",
+]
+
+[tasks.deploy]
+description = "Deploy by hand with your own wrangler.jsonc"
+depends = ["test"]
+run = "aube exec wrangler deploy"
