@@ -52,9 +52,9 @@ test("sends a mail with the facts from the token first", async () => {
       subject: "[octo/hello] Docs failed",
       text: [
         "Repository: octo/hello",
-        "Workflow:   octo/hello/.github/workflows/notify.yml@refs/heads/main",
-        "Event:      workflow_run",
-        "Run:        https://github.com/octo/hello/actions/runs/1001/attempts/2",
+        "Workflow: octo/hello/.github/workflows/notify.yml@refs/heads/main",
+        "Event: workflow_run",
+        "Run: https://github.com/octo/hello/actions/runs/1001/attempts/2",
         "",
         "----------------------------------------",
         "",

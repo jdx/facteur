@@ -57,9 +57,9 @@ export function compose(run: Run, message: Message): { subject: string; text: st
   const title = cut(message.title.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim(), MAX_TITLE);
   const facts = [
     `Repository: ${run.repository}`,
-    `Workflow:   ${run.workflowRef}`,
-    `Event:      ${run.event}`,
-    `Run:        ${run.url}`,
+    `Workflow: ${run.workflowRef}`,
+    `Event: ${run.event}`,
+    `Run: ${run.url}`,
   ];
   return {
     subject: `[${run.repository}] ${title}`,

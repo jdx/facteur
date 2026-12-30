@@ -31,9 +31,9 @@ That arrives as:
 Subject: [octo/hello] The docs didn't build
 
 Repository: octo/hello
-Workflow:   octo/hello/.github/workflows/notify.yml@refs/heads/main
-Event:      workflow_run
-Run:        https://github.com/octo/hello/actions/runs/1001/attempts/1
+Workflow: octo/hello/.github/workflows/notify.yml@refs/heads/main
+Event: workflow_run
+Run: https://github.com/octo/hello/actions/runs/1001/attempts/1
 
 ----------------------------------------
 
