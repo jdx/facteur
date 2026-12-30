@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+dist/
+# Holds the addresses of one deployment. Start from wrangler.example.jsonc.
+wrangler.jsonc
