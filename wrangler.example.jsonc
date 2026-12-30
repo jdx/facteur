@@ -1,0 +1,35 @@
+{
+  // Copy this to wrangler.jsonc, which git ignores, and fill in your own values.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "facteur",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Remove these two lines and `routes` to use a workers.dev address instead.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "facteur.example.com", "custom_domain": true }],
+  "vars": {
+    // What callers have to ask GitHub's token for: this Worker's address.
+    "AUDIENCE": "https://facteur.example.com",
+    // GitHub IDs of the accounts whose repositories may send, separated by
+    // commas. `gh api users/<name> --jq .id` prints one.
+    "OWNER_IDS": "1234567",
+    // The only branch whose runs may send.
+    "REF": "refs/heads/main",
+    "MAIL_FROM": "facteur@ci.example.com",
+    "MAIL_TO": "you@example.com"
+  },
+  // Cloudflare enforces both addresses too, whatever the code does.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_destination_addresses": ["you@example.com"],
+      "allowed_sender_addresses": ["facteur@ci.example.com"]
+    }
+  ],
+  // For each repository, and approximate: Cloudflare counts per location.
+  "ratelimits": [
+    { "name": "LIMITER", "namespace_id": "7301", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "observability": { "enabled": true }
+}

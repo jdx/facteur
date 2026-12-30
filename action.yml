@@ -1,0 +1,35 @@
+name: facteur
+description: Send a mail to the address that a facteur Worker is set up for
+
+# The job needs `id-token: write`, and nothing else:
+#
+#   permissions:
+#     id-token: write
+#   steps:
+#     - uses: jdx/facteur@<sha>
+#       with:
+#         url: https://facteur.example.com
+#         title: The docs didn't build
+#         text: The site is not updating.
+
+inputs:
+  url:
+    description: Address of the Worker, the same as its AUDIENCE
+    required: true
+  title:
+    description: Subject of the mail. The repository's name is put in front of it
+    required: true
+  text:
+    description: Text of the mail. A link to the run is always included
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FACTEUR_URL: ${{ inputs.url }}
+        FACTEUR_TITLE: ${{ inputs.title }}
+        FACTEUR_TEXT: ${{ inputs.text }}
+      run: bash "$GITHUB_ACTION_PATH/send.sh"
