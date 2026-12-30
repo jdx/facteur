@@ -20,7 +20,7 @@ inputs:
     description: Subject of the mail. The repository's name is put in front of it
     required: true
   text:
-    description: Text of the mail. A link to the run is always included
+    description: Text of the mail, cut at 10,000 characters. Pass at most 100 KB, because Linux can't start the step with much more. A link to the run is always included
     required: false
     default: ""
 

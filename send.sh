@@ -7,6 +7,12 @@ if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUES
   exit 1
 fi
 
+# Plain http would show the mail and the token to others. Only the tests use it.
+if ! [[ "$FACTEUR_URL" =~ ^https:// || "$FACTEUR_URL" =~ ^http://127\.0\.0\.1:[0-9]+/?$ ]]; then
+  echo "::error::facteur's url has to start with https://"
+  exit 1
+fi
+
 answer=$(mktemp)
 trap 'rm -f "$answer"' EXIT
 
@@ -34,7 +40,12 @@ echo "::add-mask::$token"
 status=0
 jq -n --arg title "$FACTEUR_TITLE" --arg text "$FACTEUR_TEXT" \
   '{title: $title[:500], text: $text[:10001]}' |
-  request "$token" -H 'Content-Type: application/json' --data-binary @- "$FACTEUR_URL/" || status=$?
+  request "$token" -H 'Content-Type: application/json' --data-binary @- "${FACTEUR_URL%/}/" || status=$?
 cat "$answer"
 echo
+# A redirect or some other page is no error for curl, but it sent no mail.
+if [ "$status" -eq 0 ] && ! jq -e '.ok == true' "$answer" >/dev/null 2>&1; then
+  echo "::error::this answer isn't from facteur, so no mail was sent"
+  status=1
+fi
 exit "$status"

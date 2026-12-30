@@ -15,12 +15,16 @@ const verifier = new Verifier(async () => [signer.jwk]);
 const sent: { subject: string; text: string }[] = [];
 let failures = 0;
 let tokenFailures = 0;
+let page = false;
+let tokensAsked = 0;
 let lastToken = "";
 let url = "";
+let audience = "";
 
 const server = createServer(async (req, res) => {
   const target = new URL(req.url ?? "/", url);
   if (target.pathname === "/token") {
+    tokensAsked++;
     assert.equal(req.headers.authorization, "Bearer request-token");
     if (tokenFailures > 0) {
       tokenFailures--;
@@ -37,8 +41,12 @@ const server = createServer(async (req, res) => {
     res.writeHead(503).end('{"error":"down"}');
     return;
   }
+  if (page) {
+    res.end("<h1>Welcome</h1>");
+    return;
+  }
   const env: Env = {
-    AUDIENCE: url,
+    AUDIENCE: audience,
     OWNER_IDS: "7",
     REF: "refs/heads/main",
     MAIL_FROM: "facteur@ci.example.com",
@@ -53,6 +61,7 @@ const server = createServer(async (req, res) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+audience = url;
 after(() => server.close());
 
 async function run(env: Record<string, string>) {
@@ -85,6 +94,7 @@ test("delivers title and text unchanged, and masks the token", async () => {
   assert.ok(sent[0]?.text.endsWith(`\n\n${tricky}\n`));
   assert.equal(out.split("\n").filter((line) => line.includes(lastToken)).length, 1);
   assert.ok(out.includes(`::add-mask::${lastToken}`));
+  assert.ok(!err.includes(lastToken));
 });
 
 test("cuts a very long text instead of failing", async () => {
@@ -121,9 +131,37 @@ test("fails when the mail wasn't accepted", async () => {
 });
 
 test("doesn't print the token when the Worker can't be reached", async () => {
-  const { code, out } = await run({ FACTEUR_URL: "http://127.0.0.1:1" });
+  const { code, out, err } = await run({ FACTEUR_URL: "http://127.0.0.1:1" });
   assert.notEqual(code, 0);
   assert.equal(out.trim(), `::add-mask::${lastToken}`);
+  assert.ok(!err.includes(lastToken));
+});
+
+test("fails when something else than the Worker answers", async () => {
+  page = true;
+  const { code, out } = await run({});
+  page = false;
+  assert.equal(code, 1);
+  assert.match(out, /::error::/);
+});
+
+test("accepts a url with a slash at the end", async () => {
+  sent.length = 0;
+  audience = `${url}/`;
+  const { code, err } = await run({ FACTEUR_URL: audience });
+  audience = url;
+  assert.equal(code, 0, err);
+  assert.equal(sent.length, 1);
+});
+
+test("asks for no token when the url isn't https", async () => {
+  tokensAsked = 0;
+  for (const other of ["http://facteur.example.com", "http://127.0.0.1:1@example.com", "example.com", ""]) {
+    const { code, out } = await run({ FACTEUR_URL: other });
+    assert.equal(code, 1);
+    assert.match(out, /https/);
+  }
+  assert.equal(tokensAsked, 0);
 });
 
 test("says which permission is missing", async () => {

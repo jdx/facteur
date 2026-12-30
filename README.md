@@ -57,7 +57,8 @@ Pull requests can't send. Forks get no token, and `pull_request_target` is refus
 
 Whoever can push to that branch can send you a text, but to nobody else. The caller can't
 choose the sender or the recipient: the Worker fills the repository's name from the token
-into the address in `MAIL_TO`. A title is cut at 150 characters and a text at 10,000.
+into the address in `MAIL_TO`. A title is cut at 150 characters and a text at 10,000. Don't
+pass more than 100 KB, such as a whole log: the step couldn't start.
 Each repository can send about 5 mails a minute.
 
 ## Setting up the Worker
