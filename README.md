@@ -3,7 +3,8 @@
 Lets GitHub Actions workflows send you mail without storing a key in the repository.
 
 A small Cloudflare Worker checks the token that GitHub signs for each workflow run, and
-sends plain text to one fixed address through Cloudflare's own mail binding. There is no
+sends you plain text through Cloudflare's own mail binding. Each repository can have an
+address of its own, such as `hello@ci.example.com` for `octo/hello`. There is no
 mail provider's key anywhere, neither in your repositories nor in the Worker.
 
 You run the Worker on your own Cloudflare account. There is no shared one.
@@ -54,18 +55,22 @@ A run can send if all of this is true:
 
 Pull requests can't send. Forks get no token, and `pull_request_target` is refused.
 
-Whoever can push to that branch can send you a text, but only to you. The caller can't
-choose the sender or the recipient. A title is cut at 150 characters and a text at 10,000.
+Whoever can push to that branch can send you a text, but to nobody else. The caller can't
+choose the sender or the recipient: the Worker fills the repository's name from the token
+into the address in `MAIL_TO`. A title is cut at 150 characters and a text at 10,000.
 Each repository can send about 5 mails a minute.
 
 ## Setting up the Worker
 
 1. In Cloudflare, set up a
    [sending domain](https://developers.cloudflare.com/email-service/configuration/domains/).
-   A subdomain only for this keeps these mails apart from your own address.
-2. Add and verify your address as a
-   [destination](https://developers.cloudflare.com/email-service/configuration/destination-addresses/).
-   Mail to verified addresses is free.
+   Use a subdomain only for this, and not the one that receives the mails: the records
+   that Cloudflare adds can stop a wildcard `MX` record from covering it.
+2. Make sure the addresses exist at your mail provider. For an address for each repository,
+   Cloudflare needs the
+   [Workers Paid plan](https://developers.cloudflare.com/email-service/platform/pricing/).
+   On the free plan, set `MAIL_TO` to one address and
+   [verify it](https://developers.cloudflare.com/email-service/configuration/destination-addresses/).
 3. Copy `wrangler.example.jsonc` to `wrangler.jsonc` and fill in your values. Git ignores
    that file.
 4. Run `mise run deploy`.

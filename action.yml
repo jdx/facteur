@@ -1,5 +1,5 @@
 name: facteur
-description: Send a mail to the address that a facteur Worker is set up for
+description: Send a mail through your facteur Worker, without a stored key
 
 # The job needs `id-token: write`, and nothing else:
 #

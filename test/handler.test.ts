@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Env, handle } from "../src/handler.ts";
-import { MAX_TEXT, MAX_TITLE } from "../src/mail.ts";
+import { MAX_TEXT, MAX_TITLE, recipient } from "../src/mail.ts";
 import { Verifier } from "../src/token.ts";
 import { AUDIENCE, claims, createSigner } from "./github.ts";
 
@@ -77,6 +77,21 @@ test("the caller can't choose sender, recipient or repository", async () => {
   assert.equal(sent[0]?.to, "you@example.com");
   assert.equal(sent[0]?.from.email, "facteur@ci.example.com");
   assert.equal(sent[0]?.subject, "[octo/hello] x");
+});
+
+test("writes to an address for each repository", async () => {
+  const { post, sent } = setup({ MAIL_TO: "{repo}@ci.example.com" });
+  await post(await signer.sign());
+  assert.equal(sent[0]?.to, "hello@ci.example.com");
+
+  const to = (repository: string) =>
+    recipient("{repo}@ci.example.com", { repository } as Parameters<typeof recipient>[1]);
+  assert.equal(to("octo/expr.rs"), "expr-rs@ci.example.com");
+  assert.equal(to("octo/.github"), "github@ci.example.com");
+  assert.equal(to("octo/Mixed_Case-1"), "mixed_case-1@ci.example.com");
+  assert.equal(to("octo/a@example.org,b"), "a-example-org-b@ci.example.com");
+  assert.equal(to("octo/..."), "unnamed@ci.example.com");
+  assert.equal(to(`octo/${"x".repeat(100)}`), `${"x".repeat(64)}@ci.example.com`);
 });
 
 const now = Math.floor(Date.now() / 1000);

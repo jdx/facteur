@@ -1,4 +1,4 @@
-import { compose, readMessage } from "./mail.ts";
+import { compose, readMessage, recipient } from "./mail.ts";
 import { Refused, type Run, type Verifier } from "./token.ts";
 
 export interface Env {
@@ -53,7 +53,7 @@ export async function handle(request: Request, env: Env, verifier: Verifier): Pr
   try {
     await env.EMAIL.send({
       from: { name: "facteur", email: env.MAIL_FROM },
-      to: env.MAIL_TO,
+      to: recipient(env.MAIL_TO, run),
       ...compose(run, message),
     });
   } catch (error) {

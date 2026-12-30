@@ -39,6 +39,17 @@ async function readLimited(request: Request): Promise<string | undefined> {
 }
 
 /**
+ * Fills the repository's name into an address such as `{repo}@ci.example.com`.
+ * The name comes from the token. Whatever a mail address can't have in front
+ * of the @ becomes a hyphen, so a name can never lead to another domain.
+ */
+export function recipient(pattern: string, run: Run): string {
+  const name = run.repository.slice(run.repository.indexOf("/") + 1).toLowerCase();
+  const local = name.replace(/[^a-z0-9_]+/g, "-").replace(/^-+|-+$/g, "");
+  return pattern.replaceAll("{repo}", local.slice(0, 64) || "unnamed");
+}
+
+/**
  * What the token says comes first, so that the caller's text can't pass for it.
  * Too long parts are cut, because a shortened warning is better than none.
  */

@@ -16,15 +16,17 @@
     "OWNER_IDS": "1234567",
     // The only branch whose runs may send.
     "REF": "refs/heads/main",
-    "MAIL_FROM": "facteur@ci.example.com",
-    "MAIL_TO": "you@example.com"
+    "MAIL_FROM": "facteur@mail.example.com",
+    // `{repo}` becomes the name of the repository that sends, so octo/hello
+    // writes to hello@ci.example.com. Without it, all mail goes to one address.
+    "MAIL_TO": "{repo}@ci.example.com"
   },
-  // Cloudflare enforces both addresses too, whatever the code does.
+  // Cloudflare enforces the sender too, whatever the code does. If MAIL_TO is a
+  // single address, add "allowed_destination_addresses": ["you@example.com"].
   "send_email": [
     {
       "name": "EMAIL",
-      "allowed_destination_addresses": ["you@example.com"],
-      "allowed_sender_addresses": ["facteur@ci.example.com"]
+      "allowed_sender_addresses": ["facteur@mail.example.com"]
     }
   ],
   // For each repository, and approximate: Cloudflare counts per location.
