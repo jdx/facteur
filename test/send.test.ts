@@ -14,6 +14,7 @@ const signer = await createSigner();
 const verifier = new Verifier(async () => [signer.jwk]);
 const sent: { subject: string; text: string }[] = [];
 let failures = 0;
+let tokenFailures = 0;
 let lastToken = "";
 let url = "";
 
@@ -21,6 +22,11 @@ const server = createServer(async (req, res) => {
   const target = new URL(req.url ?? "/", url);
   if (target.pathname === "/token") {
     assert.equal(req.headers.authorization, "Bearer request-token");
+    if (tokenFailures > 0) {
+      tokenFailures--;
+      res.writeHead(503).end('{"value":"not a token"}');
+      return;
+    }
     lastToken = await signer.sign({ ...claims(), aud: target.searchParams.get("audience") });
     res.end(JSON.stringify({ value: lastToken }));
     return;
@@ -28,7 +34,7 @@ const server = createServer(async (req, res) => {
   const body = await text(req);
   if (failures > 0) {
     failures--;
-    res.writeHead(503).end();
+    res.writeHead(503).end('{"error":"down"}');
     return;
   }
   const env: Env = {
@@ -96,10 +102,28 @@ test("tries again when the Worker is down for a moment", async () => {
   assert.equal(sent.length, 1);
 });
 
+test("ignores the body of a failed answer when a later try works", async () => {
+  sent.length = 0;
+  tokenFailures = 1;
+  failures = 1;
+  const { code, out, err } = await run({});
+  assert.equal(code, 0, err);
+  assert.equal(sent.length, 1);
+  assert.ok(!out.includes("not a token") && !out.includes("down"), out);
+});
+
 test("fails when the mail wasn't accepted", async () => {
   failures = 10;
-  assert.notEqual((await run({})).code, 0);
+  const { code, out } = await run({});
+  assert.notEqual(code, 0);
+  assert.match(out, /"down"/);
   failures = 0;
+});
+
+test("doesn't print the token when the Worker can't be reached", async () => {
+  const { code, out } = await run({ FACTEUR_URL: "http://127.0.0.1:1" });
+  assert.notEqual(code, 0);
+  assert.equal(out.trim(), `::add-mask::${lastToken}`);
 });
 
 test("says which permission is missing", async () => {
