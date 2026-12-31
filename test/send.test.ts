@@ -21,6 +21,7 @@ let tokenFailures = 0;
 let page = false;
 let requests = 0;
 let bodyLimit = Infinity;
+let drops = 0;
 let tokensAsked = 0;
 let lastToken = "";
 let url = "";
@@ -41,6 +42,11 @@ const server = createServer(async (req, res) => {
   }
   const body = await text(req);
   requests++;
+  if (drops > 0) {
+    drops--;
+    req.socket.destroy();
+    return;
+  }
   if (body.length > bodyLimit) {
     res.writeHead(400).end('{"error":"body is too large"}');
     return;
@@ -174,6 +180,20 @@ test("keeps the HTML when the Worker is down for a moment", async () => {
   assert.equal(code, 0, err);
   assert.equal(sent.length, 1);
   assert.match(sent[0]?.html ?? "", /again/);
+});
+
+test("keeps the HTML when the connection breaks", async () => {
+  sent.length = 0;
+  requests = 0;
+  drops = 2;
+  const file = join(dir, "dropped.html");
+  await writeFile(file, "<p>dropped</p>");
+  const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+  assert.equal(code, 0, err);
+  assert.equal(requests, 3);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]?.html ?? "", /dropped/);
+  assert.doesNotMatch(out, /::warning::/);
 });
 
 test("tries again when the Worker is down for a moment", async () => {

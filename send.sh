@@ -64,11 +64,24 @@ send() {
 
 # HTML can still be refused: escaped as JSON it can get too large, and a Worker
 # from before HTML takes less. Trying that again would only use up the limit of
-# mails a minute, so go on with the text alone.
+# mails a minute, so curl doesn't. It then doesn't repeat most connection errors
+# either, so that happens here. 22 is an answer with an error, and 28 a timeout,
+# which curl has already repeated.
+send_html() {
+  local code try
+  for try in 1 2 3 4; do
+    code=0
+    send "$html" --no-retry-all-errors || code=$?
+    case $code in 0 | 22 | 28) break ;; esac
+    [ "$try" -eq 4 ] || sleep "${FACTEUR_RETRY_DELAY:-3}"
+  done
+  return "$code"
+}
+
 status=0
 if [ "$html" = /dev/null ]; then
   send /dev/null || status=$?
-elif ! send "$html" --no-retry-all-errors; then
+elif ! send_html; then
   cat "$answer"
   echo
   echo "::warning::the mail with HTML wasn't accepted, so facteur sends only the text"
