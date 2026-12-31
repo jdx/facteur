@@ -59,7 +59,7 @@ test("prepare sets the version in a real repository, and does nothing without ch
 });
 
 test("in the release workflow, only the job that asks octroi uses the environment in its rule", () => {
-  const jobs = readFileSync(".github/workflows/release.yml", "utf8").split(/^  (?=[a-z-]+:$)/m).slice(1);
+  const jobs = readFileSync(".github/workflows/release.yml", "utf8").split(/^  (?=[\w-]+:)/m).slice(1);
   assert.equal(jobs.filter((job) => job.includes("rule: release-finish")).length, 1);
   for (const job of jobs) {
     // Also finds a quoted name, and one under `name:`.
