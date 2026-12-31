@@ -42,9 +42,9 @@ permissions: {}
 
 jobs:
   mail:
-    # streak.sh finds earlier mails by this name and by the name of the last
-    # step. A test mail has another name, so it never counts as one.
-    name: ${{ github.event_name == 'workflow_run' && format('mail ({0})', github.event.workflow_run.name) || 'test mail' }}
+    # streak.sh finds earlier mails by this name, with the workflow's ID in it,
+    # and by the name of the last step. A test mail never counts as one.
+    name: ${{ github.event_name == 'workflow_run' && format('mail ({0}, {1})', github.event.workflow_run.name, github.event.workflow_run.workflow_id) || 'test mail' }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
