@@ -46,7 +46,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then due=$(node scripts/release.ts due); fi
           echo "due=$due" | tee -a "$GITHUB_OUTPUT"
       # GitHub starts no workflows for what the built-in token pushes.
-      - uses: jdx/octroi@3b7e9f2d1bdd6930947e760093d9ede1afb5cc0c # v0.1.0
+      - uses: jdx/octroi@0434f8ba3aa5d49acdfd54c88392d45c60d6ead9 # main, after v0.1.0
         if: steps.due.outputs.due == 'true'
         id: octroi
         with:
