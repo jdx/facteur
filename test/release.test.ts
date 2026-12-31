@@ -57,3 +57,14 @@ test("prepare sets the version in a real repository, and does nothing without ch
   git("commit", "-q", "--allow-empty", "-m", "fix: a");
   assert.equal(prepare(), "0.1.1\n");
 });
+
+test("in the release workflow, only the job that asks octroi uses the environment in its rule", () => {
+  const jobs = readFileSync(".github/workflows/release.yml", "utf8").split(/^  (?=[\w-]+:)/m).slice(1);
+  const asks = (job: string) => /^ +rule: release-finish$/m.test(job);
+  assert.equal(jobs.filter(asks).length, 1);
+  for (const job of jobs) {
+    if (asks(job)) assert.match(job, /^    environment: octroi$/m);
+    // Not even the word, so that no way to write the environment is missed.
+    else assert.doesNotMatch(job, /octroi/, job.split("\n")[0]);
+  }
+});
