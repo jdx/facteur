@@ -45,6 +45,39 @@ Everything above the line comes from GitHub's token, not from the workflow.
 If the mail can't be sent, the step tries again and then fails. The step needs `bash`,
 `curl` and `jq`, which GitHub's runners have.
 
+## When a workflow fails
+
+`workflow-failed.yml` sends a mail when another workflow of the same repository fails.
+Nobody watches a run on `main` as they watch a pull request, so a site can stop updating
+without anyone noticing.
+
+```yaml
+name: notify-docs-failure
+on:
+  workflow_run:
+    workflows: [docs]
+    types: [completed]
+  workflow_dispatch: # started by hand, it sends a test mail
+
+permissions: {}
+
+jobs:
+  notify:
+    permissions:
+      actions: read
+      id-token: write
+    uses: jdx/facteur/.github/workflows/workflow-failed.yml@<sha>
+    with:
+      url: https://facteur.example.com
+      once: true
+      text: The site is not updating.
+```
+
+With `once`, only the default branch counts, and after a mail there are no more until the
+workflow has passed again. Without it, every failed run sends one, which suits releases.
+Failed runs of pull requests never send a mail. Add an `if:` to the job to narrow it down
+further, such as `github.event.workflow_run.event == 'release'`.
+
 ## Who can send
 
 A run can send if all of this is true:
