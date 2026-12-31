@@ -31,7 +31,7 @@ type World = {
   since?: string;
 };
 const STATUSES = [
-  "success", "failure", "cancelled", "timed_out", "action_required", "in_progress", "queued", "pending", "waiting",
+  "success", "failure", "cancelled", "timed_out", "action_required", "in_progress", "queued", "pending", "requested", "waiting",
 ];
 const REPO = "repos/octo/hello/actions";
 const FAILED = "2026-03-05T00:00:00Z";
@@ -130,6 +130,11 @@ test("sends when there is no mark in the last 50 runs", () => {
   const callers = Array.from({ length: 50 }, (_, n) => ({ id: 1002 + n }));
   const jobs = Object.fromEntries(callers.map(({ id }) => [id, { jobs: [] }]));
   assert.equal(send({ callers: { failure: callers }, jobs }), "result=send");
+  // A repeated run still finds its own mark behind them.
+  assert.equal(
+    send({ ...mailed, callers: { failure: callers }, jobs: { ...jobs, 1001: mail("2026-03-01T00:00:00Z") } }),
+    "result=quiet",
+  );
 });
 
 test("a mail that failed, a test mail or one about another workflow doesn't count", () => {

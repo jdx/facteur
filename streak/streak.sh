@@ -17,18 +17,19 @@ answer() {
 
 # Everything but `skipped`: GitHub lists 1,000 runs at most, and those would
 # take up most of them. Runs of a caller with other jobs can have any of these.
-unfinished=(in_progress queued pending waiting)
+unfinished=(in_progress queued pending requested waiting)
 failed=(failure cancelled timed_out action_required)
 
 # The newest mark about this workflow, and since when it holds. A mail counts
 # from when it was sent. A quiet run counts from its start, because it can have
 # missed a pass after that.
 self=$(gh api "$repo/runs/$GITHUB_RUN_ID" | jq .workflow_id)
-callers=$GITHUB_RUN_ID # an earlier attempt of this run may have left it
+callers=""
 for status in success "${failed[@]}" "${unfinished[@]}"; do
   callers+=$'\n'$(gh api "$repo/workflows/$self/runs?status=$status&per_page=50" | jq '.workflow_runs[].id')
 done
-mapfile -t callers < <(grep . <<<"$callers" | sort -rnu | head -n 50)
+# This run too, however old it is: an earlier attempt of it may have left it.
+mapfile -t callers < <({ sort -rnu <<<"$callers" | head -n 50; echo "$GITHUB_RUN_ID"; } | grep . | sort -rnu)
 mark=""
 for id in "${callers[@]}"; do
   # GitHub puts the name of the calling job in front.
