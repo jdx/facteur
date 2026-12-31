@@ -39,6 +39,8 @@ jobs:
       # Starting one by hand skips this.
       - name: Check whether a release is due
         id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           due=true
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then due=$(node scripts/release.ts due); fi

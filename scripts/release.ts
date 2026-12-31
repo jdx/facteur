@@ -60,6 +60,9 @@ if (import.meta.main) {
   if (command === "prepare") prepare();
   else if (command === "due") {
     const { tag, commits } = history();
-    console.log(isDue(tag ? Number(git("log", "-1", "--format=%ct", tag)) * 1000 : undefined, commits));
+    // Not the commit's date: a release can go out days after its commit was made.
+    const publishedAt = (name: string) =>
+      Date.parse(execFileSync("gh", ["release", "view", name, "--json", "publishedAt", "--jq", ".publishedAt"], { encoding: "utf8" }).trim());
+    console.log(isDue(tag ? publishedAt(tag) : undefined, commits));
   } else throw new Error("Say due or prepare");
 }
