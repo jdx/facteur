@@ -39,11 +39,55 @@ token=$(jq -er .value "$answer")
 echo "::add-mask::$token"
 : >"$answer" # Or it would be printed below if the Worker can't be reached.
 
+# The Worker refuses longer HTML. A mail without it is better than none, so
+# every problem with the file is only a warning.
+html=/dev/null
+if [ -n "${FACTEUR_HTML_FILE:-}" ]; then
+  if ! [ -f "$FACTEUR_HTML_FILE" ] || ! [ -r "$FACTEUR_HTML_FILE" ]; then
+    echo "::warning::facteur can't read html-file, so the mail has only the text"
+  elif [ "$(wc -c <"$FACTEUR_HTML_FILE")" -gt 100000 ]; then
+    echo "::warning::html-file is larger than 100,000 bytes, so the mail has only the text"
+  else
+    html=$FACTEUR_HTML_FILE
+  fi
+fi
+
+# Sends the mail with the HTML in the file $1. Other arguments go to curl.
 # The Worker cuts what is too long as well. This keeps its size limit away.
+send() {
+  local file=$1
+  shift
+  jq -n --arg title "$FACTEUR_TITLE" --arg text "$FACTEUR_TEXT" --rawfile html "$file" \
+    '{title: $title[:500], text: $text[:10001]} + if $html == "" then {} else {html: $html} end' |
+    request "$token" -H 'Content-Type: application/json' --data-binary @- "$@" "$FACTEUR_URL/"
+}
+
+# HTML can still be refused: escaped as JSON it can get too large, and a Worker
+# from before HTML takes less. Trying that again would only use up the limit of
+# mails a minute, so curl doesn't. It then doesn't repeat most connection errors
+# either, so that happens here. 22 is an answer with an error, and 28 a timeout,
+# which curl has already repeated.
+send_html() {
+  local code try
+  for try in 1 2 3 4; do
+    code=0
+    send "$html" --no-retry-all-errors || code=$?
+    case $code in 0 | 22 | 28) break ;; esac
+    [ "$try" -eq 4 ] || sleep "${FACTEUR_RETRY_DELAY:-3}"
+  done
+  return "$code"
+}
+
 status=0
-jq -n --arg title "$FACTEUR_TITLE" --arg text "$FACTEUR_TEXT" \
-  '{title: $title[:500], text: $text[:10001]}' |
-  request "$token" -H 'Content-Type: application/json' --data-binary @- "$FACTEUR_URL/" || status=$?
+if [ "$html" = /dev/null ]; then
+  send /dev/null || status=$?
+elif ! send_html; then
+  cat "$answer"
+  echo
+  echo "::warning::the mail with HTML wasn't accepted, so facteur sends only the text"
+  : >"$answer"
+  send /dev/null || status=$?
+fi
 cat "$answer"
 echo
 # A redirect or some other page is no error for curl, but it sent no mail.

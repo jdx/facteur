@@ -3,7 +3,7 @@
 Lets GitHub Actions workflows send you mail without storing a key in the repository.
 
 A small Cloudflare Worker checks the token that GitHub signs for each workflow run, and
-sends you plain text through Cloudflare's own mail binding. Each repository can have an
+sends you a mail through Cloudflare's own mail binding. Each repository can have an
 address of its own, such as `hello@ci.example.com` for `octo/hello`. There is no
 mail provider's key anywhere, neither in your repositories nor in the Worker.
 
@@ -44,6 +44,30 @@ Everything above the line comes from GitHub's token, not from the workflow.
 
 If the mail can't be sent, the step tries again and then fails. The step needs `bash`,
 `curl` and `jq`, which GitHub's runners have.
+
+### Mails with HTML
+
+For a report with tables or charts, write the HTML to a file in an earlier step of the same
+job, and name it in `html-file`:
+
+```yaml
+      - uses: jdx/facteur@<sha>
+        with:
+          url: https://facteur.example.com
+          title: Weekly report
+          text: 12 new users, 3 more than last week.
+          html-file: report.html
+```
+
+`text` is still what mail programs without HTML show, so fill in both. The facts from the
+token stand above the HTML too, but its styles could hide or imitate them. Only the text
+version is safe from that. Escape everything in the HTML that you don't control, such as
+names and titles.
+
+The file can have at most 100,000 bytes. If it is larger or missing, or if the Worker
+doesn't accept the mail with it, the step prints a warning and sends only the text. HTML
+needs a Worker from facteur 0.1.1 or later. An older one sends only the text, often without
+a warning.
 
 ## When a workflow fails
 

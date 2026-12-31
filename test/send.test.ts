@@ -5,6 +5,9 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { type Env, handle } from "../src/handler.ts";
 import { Verifier } from "../src/token.ts";
@@ -12,10 +15,13 @@ import { claims, createSigner } from "./github.ts";
 
 const signer = await createSigner();
 const verifier = new Verifier(async () => [signer.jwk]);
-const sent: { subject: string; text: string }[] = [];
+const sent: { subject: string; text: string; html?: string }[] = [];
 let failures = 0;
 let tokenFailures = 0;
 let page = false;
+let requests = 0;
+let bodyLimit = Infinity;
+let drops = 0;
 let tokensAsked = 0;
 let lastToken = "";
 let url = "";
@@ -35,6 +41,16 @@ const server = createServer(async (req, res) => {
     return;
   }
   const body = await text(req);
+  requests++;
+  if (drops > 0) {
+    drops--;
+    req.socket.destroy();
+    return;
+  }
+  if (body.length > bodyLimit) {
+    res.writeHead(400).end('{"error":"body is too large"}');
+    return;
+  }
   if (failures > 0) {
     failures--;
     res.writeHead(503).end('{"error":"down"}');
@@ -60,7 +76,11 @@ const server = createServer(async (req, res) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-after(() => server.close());
+const dir = await mkdtemp(join(tmpdir(), "facteur-"));
+after(async () => {
+  server.close();
+  await rm(dir, { recursive: true });
+});
 
 async function run(env: Record<string, string>) {
   const child = spawn("bash", ["send.sh"], {
@@ -100,6 +120,80 @@ test("cuts a very long text instead of failing", async () => {
   const { code, err } = await run({ FACTEUR_TEXT: "😀".repeat(20_000) });
   assert.equal(code, 0, err);
   assert.ok(sent[0]?.text.endsWith("😀…\n"));
+});
+
+test("sends the HTML of a file unchanged", async () => {
+  sent.length = 0;
+  const file = join(dir, "a report.html");
+  const html = `<p title="x">it's $HOME \\n 😀</p>\n`;
+  await writeFile(file, html);
+  const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+  assert.equal(code, 0, err);
+  assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
+  assert.ok(sent[0]?.html?.endsWith(`<hr>\n${html}\n`));
+  assert.doesNotMatch(out, /::warning::/);
+});
+
+test("sends only the text when the HTML can't be used", async () => {
+  const large = join(dir, "large.html");
+  await writeFile(large, "x".repeat(100_001));
+  for (const file of [large, join(dir, "missing.html"), dir]) {
+    sent.length = 0;
+    const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+    assert.equal(code, 0, err);
+    assert.match(out, /::warning::/);
+    assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
+    assert.equal(sent[0]?.html, undefined);
+  }
+});
+
+test("sends only the text when the Worker refuses the HTML", async () => {
+  const file = join(dir, "refused.html");
+  const cases = [
+    // Six times as large in JSON, so over the limit of the body.
+    { html: "\u001b".repeat(100_000), limit: Infinity },
+    // A Worker from before HTML.
+    { html: "x".repeat(70_000), limit: 64 * 1024 },
+  ];
+  for (const { html, limit } of cases) {
+    sent.length = 0;
+    requests = 0;
+    bodyLimit = limit;
+    await writeFile(file, html);
+    const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+    bodyLimit = Infinity;
+    assert.equal(code, 0, err);
+    assert.match(out, /body is too large[^]*::warning::/);
+    assert.equal(requests, 2);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
+    assert.equal(sent[0]?.html, undefined);
+  }
+});
+
+test("keeps the HTML when the Worker is down for a moment", async () => {
+  sent.length = 0;
+  failures = 1;
+  const file = join(dir, "again.html");
+  await writeFile(file, "<p>again</p>");
+  const { code, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+  assert.equal(code, 0, err);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]?.html ?? "", /again/);
+});
+
+test("keeps the HTML when the connection breaks", async () => {
+  sent.length = 0;
+  requests = 0;
+  drops = 2;
+  const file = join(dir, "dropped.html");
+  await writeFile(file, "<p>dropped</p>");
+  const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+  assert.equal(code, 0, err);
+  assert.equal(requests, 3);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]?.html ?? "", /dropped/);
+  assert.doesNotMatch(out, /::warning::/);
 });
 
 test("tries again when the Worker is down for a moment", async () => {
