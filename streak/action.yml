@@ -1,0 +1,22 @@
+name: facteur streak
+description: Only for workflow-failed.yml. Tells whether a failed run still needs a mail
+
+outputs:
+  send:
+    description: "`true` if no mail was sent since the workflow last passed"
+    value: ${{ steps.streak.outputs.send }}
+
+runs:
+  using: composite
+  steps:
+    - id: streak
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        WORKFLOW: ${{ github.event.workflow_run.name }}
+        WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
+        BRANCH: ${{ github.event.workflow_run.head_branch }}
+        FAILED_AT: ${{ github.event.workflow_run.updated_at }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+        ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      run: bash "$GITHUB_ACTION_PATH/streak.sh"

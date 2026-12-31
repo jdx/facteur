@@ -1,0 +1,93 @@
+# Sends a mail when another workflow failed. Other repositories call this one:
+#
+#   on:
+#     workflow_run:
+#       workflows: [docs]
+#       types: [completed]
+#     workflow_dispatch: # started by hand, it sends a test mail
+#
+#   permissions: {}
+#
+#   jobs:
+#     notify:
+#       permissions:
+#         actions: read
+#         id-token: write
+#       uses: jdx/facteur/.github/workflows/workflow-failed.yml@<sha>
+#       with:
+#         url: https://facteur.example.com
+#         once: true
+#         text: The site is not updating.
+#
+# Failed runs of pull requests send nothing.
+name: workflow-failed
+
+on:
+  workflow_call:
+    inputs:
+      url:
+        description: Address of the Worker, the same as its AUDIENCE
+        required: true
+        type: string
+      text:
+        description: What the failure means, or what to do about it
+        type: string
+        default: ""
+      once:
+        description: Only look at the default branch, and after a mail stay quiet until the workflow has passed again. Otherwise every failed run sends a mail
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  mail:
+    # streak.sh finds earlier mails by this name and by the name of the last
+    # step. A test mail has another name, so it never counts as one.
+    name: ${{ github.event_name == 'workflow_run' && format('mail ({0})', github.event.workflow_run.name) || 'test mail' }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+      contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion) &&
+      !startsWith(github.event.workflow_run.event, 'pull_request') &&
+      (!inputs.once || github.event.workflow_run.head_branch == github.event.repository.default_branch))
+    # With `once`, one at a time for each failed workflow, so that a run sees
+    # whether the one before it sent a mail. This is on the job because GitHub
+    # keeps only one waiting run: a skipped one must not replace a failure.
+    concurrency:
+      group: facteur-${{ github.workflow }}-${{ github.event_name == 'workflow_run' && inputs.once && github.event.workflow_run.workflow_id || format('run-{0}', github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - name: Send a test mail
+        if: github.event_name == 'workflow_dispatch'
+        uses: $/
+        with:
+          url: ${{ inputs.url }}
+          title: Test mail
+          text: |
+            Someone started this workflow by hand. If you can read this, its mails arrive.
+
+            ${{ inputs.text }}
+      - name: Look for an earlier mail about this failure
+        if: github.event_name == 'workflow_run' && inputs.once
+        id: streak
+        uses: $/streak
+      - name: Send the mail
+        if: github.event_name == 'workflow_run' && (!inputs.once || steps.streak.outputs.send == 'true')
+        uses: $/
+        with:
+          url: ${{ inputs.url }}
+          title: "❌ ${{ github.event.workflow_run.name }}: ${{ github.event.workflow_run.conclusion }} on ${{ github.event.workflow_run.head_branch }}"
+          text: |
+            ${{ inputs.text }}
+
+            Failed run: ${{ github.event.workflow_run.html_url }}/attempts/${{ github.event.workflow_run.run_attempt }}
+            Started by: ${{ github.event.workflow_run.event }}
+            Commit: ${{ github.event.workflow_run.head_sha }}
+
+            ${{ inputs.once && 'No more mails about this workflow until it has passed again.' || '' }}

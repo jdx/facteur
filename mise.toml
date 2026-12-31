@@ -14,7 +14,7 @@ run = "node --test 'test/*.test.ts'"
 depends = ["install"]
 run = [
   "aube exec tsc",
-  "shellcheck send.sh",
+  "shellcheck send.sh streak/streak.sh",
   "aube exec wrangler deploy --dry-run --config wrangler.example.jsonc",
 ]
 
