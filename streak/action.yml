@@ -2,9 +2,9 @@ name: facteur streak
 description: Only for workflow-failed.yml. Tells whether a failed run still needs a mail
 
 outputs:
-  send:
-    description: "`true` if no mail was sent since the workflow last passed"
-    value: ${{ steps.streak.outputs.send }}
+  result:
+    description: "`send` if the failure needs a mail, `quiet` if there was one since the workflow last passed, and `nothing` if it is out of date"
+    value: ${{ steps.streak.outputs.result }}
 
 runs:
   using: composite

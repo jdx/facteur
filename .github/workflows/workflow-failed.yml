@@ -42,9 +42,9 @@ permissions: {}
 
 jobs:
   mail:
-    # streak.sh finds earlier mails by this name, with the workflow's ID in it,
-    # and by the name of the last step. A test mail never counts as one.
-    name: ${{ github.event_name == 'workflow_run' && format('mail ({0}, {1})', github.event.workflow_run.name, github.event.workflow_run.workflow_id) || 'test mail' }}
+    # streak.sh looks for this name, up to the workflow's ID, and for the names
+    # of the last two steps. The ID comes first because GitHub cuts long names.
+    name: ${{ github.event_name == 'workflow_run' && format('mail ({0}, {1})', github.event.workflow_run.workflow_id, github.event.workflow_run.name) || 'test mail' }}
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
@@ -78,7 +78,7 @@ jobs:
         id: streak
         uses: $/streak
       - name: Send the mail
-        if: github.event_name == 'workflow_run' && (!inputs.once || steps.streak.outputs.send == 'true')
+        if: github.event_name == 'workflow_run' && (!inputs.once || steps.streak.outputs.result == 'send')
         uses: $/
         with:
           url: ${{ inputs.url }}
@@ -91,3 +91,6 @@ jobs:
             Commit: ${{ github.event.workflow_run.head_sha }}
 
             ${{ inputs.once && 'No more mails about this workflow until it has passed again.' || '' }}
+      - name: Stay quiet
+        if: steps.streak.outputs.result == 'quiet'
+        run: echo "There was a mail about this already"
