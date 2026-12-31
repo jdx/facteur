@@ -20,9 +20,8 @@ answer() {
 unfinished=(in_progress queued pending requested waiting)
 failed=(failure cancelled timed_out action_required)
 
-# The newest mark about this workflow, and since when it holds. A mail counts
-# from when it was sent. A quiet run counts from its start, because it can have
-# missed a pass after that.
+# The newest mark about this workflow, and since when it holds: from the start of
+# its job, because that run can have missed a pass after that.
 self=$(gh api "$repo/runs/$GITHUB_RUN_ID" | jq .workflow_id)
 callers=""
 for status in success "${failed[@]}" "${unfinished[@]}"; do
@@ -37,7 +36,7 @@ for id in "${callers[@]}"; do
     jq -rs --arg job " / mail ($WORKFLOW_ID, " '
       def did($step): any(.steps[]?; .name == $step and .conclusion == "success");
       [.[].jobs[] | select(.name | contains($job)) |
-        if did("Send the mail") then .completed_at elif did("Stay quiet") then .started_at else empty end | values] | max // ""')
+        select(did("Send the mail") or did("Stay quiet")) | .started_at | values] | max // ""')
   if [ -n "$mark" ]; then break; fi
 done
 if [[ "$mark" > "$FAILED_AT" ]]; then
