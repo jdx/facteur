@@ -13,6 +13,7 @@ export interface Env {
       to: string;
       subject: string;
       text: string;
+      html?: string;
     }): Promise<unknown>;
   };
   LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };

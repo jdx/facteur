@@ -5,6 +5,9 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { text } from "node:stream/consumers";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { type Env, handle } from "../src/handler.ts";
 import { Verifier } from "../src/token.ts";
@@ -12,7 +15,7 @@ import { claims, createSigner } from "./github.ts";
 
 const signer = await createSigner();
 const verifier = new Verifier(async () => [signer.jwk]);
-const sent: { subject: string; text: string }[] = [];
+const sent: { subject: string; text: string; html?: string }[] = [];
 let failures = 0;
 let tokenFailures = 0;
 let page = false;
@@ -60,7 +63,11 @@ const server = createServer(async (req, res) => {
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
 url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-after(() => server.close());
+const dir = await mkdtemp(join(tmpdir(), "facteur-"));
+after(async () => {
+  server.close();
+  await rm(dir, { recursive: true });
+});
 
 async function run(env: Record<string, string>) {
   const child = spawn("bash", ["send.sh"], {
@@ -100,6 +107,31 @@ test("cuts a very long text instead of failing", async () => {
   const { code, err } = await run({ FACTEUR_TEXT: "😀".repeat(20_000) });
   assert.equal(code, 0, err);
   assert.ok(sent[0]?.text.endsWith("😀…\n"));
+});
+
+test("sends the HTML of a file unchanged", async () => {
+  sent.length = 0;
+  const file = join(dir, "a report.html");
+  const html = `<p title="x">it's $HOME \\n 😀</p>\n`;
+  await writeFile(file, html);
+  const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+  assert.equal(code, 0, err);
+  assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
+  assert.ok(sent[0]?.html?.endsWith(`<hr>\n${html}\n`));
+  assert.doesNotMatch(out, /::warning::/);
+});
+
+test("sends only the text when the HTML can't be used", async () => {
+  const large = join(dir, "large.html");
+  await writeFile(large, "x".repeat(100_001));
+  for (const file of [large, join(dir, "missing.html"), dir]) {
+    sent.length = 0;
+    const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+    assert.equal(code, 0, err);
+    assert.match(out, /::warning::/);
+    assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
+    assert.equal(sent[0]?.html, undefined);
+  }
 });
 
 test("tries again when the Worker is down for a moment", async () => {

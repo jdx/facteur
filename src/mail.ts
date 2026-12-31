@@ -1,12 +1,15 @@
 import type { Run } from "./token.ts";
 
-export const MAX_BODY_BYTES = 64 * 1024;
+// Room for the longest text and HTML, with quotes and line breaks escaped.
+export const MAX_BODY_BYTES = 512 * 1024;
 export const MAX_TITLE = 150;
 export const MAX_TEXT = 10_000;
+export const MAX_HTML = 100_000;
 
 export interface Message {
   title: string;
   text: string;
+  html?: string;
 }
 
 /** Reads the request's body, or says what is wrong with it. */
@@ -20,10 +23,14 @@ export async function readMessage(request: Request): Promise<Message | string> {
     return "body is not JSON";
   }
   if (typeof body !== "object" || body === null) return "body is not an object";
-  const { title, text } = body as Record<string, unknown>;
+  const { title, text, html } = body as Record<string, unknown>;
   if (typeof title !== "string" || title.trim() === "") return "title is missing";
   if (typeof text !== "string") return "text is missing";
-  return { title, text };
+  if (html === undefined) return { title, text };
+  if (typeof html !== "string") return "html is not a string";
+  // Not cut like the text, because half a page of HTML can be unreadable.
+  if (html.length > MAX_HTML) return "html is too long";
+  return { title, text, html };
 }
 
 async function readLimited(request: Request): Promise<string | undefined> {
@@ -53,7 +60,7 @@ export function recipient(pattern: string, run: Run): string {
  * What the token says comes first, so that the caller's text can't pass for it.
  * Too long parts are cut, because a shortened warning is better than none.
  */
-export function compose(run: Run, message: Message): { subject: string; text: string } {
+export function compose(run: Run, message: Message): { subject: string; text: string; html?: string } {
   const title = cut(message.title.replace(/[\p{C}\p{Zl}\p{Zp}\s]+/gu, " ").trim(), MAX_TITLE);
   const facts = [
     `Repository: ${run.repository}`,
@@ -64,7 +71,14 @@ export function compose(run: Run, message: Message): { subject: string; text: st
   return {
     subject: `[${run.repository}] ${title}`,
     text: `${facts.join("\n")}\n\n${"-".repeat(40)}\n\n${cut(message.text, MAX_TEXT)}\n`,
+    ...(message.html === undefined
+      ? {}
+      : { html: `<p>${facts.map(escapeHtml).join("<br>\n")}</p>\n<hr>\n${message.html}\n` }),
   };
+}
+
+function escapeHtml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 function cut(value: string, max: number): string {

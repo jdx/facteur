@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Env, handle } from "../src/handler.ts";
-import { MAX_TEXT, MAX_TITLE, recipient } from "../src/mail.ts";
+import { MAX_HTML, MAX_TEXT, MAX_TITLE, recipient } from "../src/mail.ts";
 import { Verifier } from "../src/token.ts";
 import { AUDIENCE, claims, createSigner } from "./github.ts";
 
@@ -63,6 +63,36 @@ test("sends a mail with the facts from the token first", async () => {
       ].join("\n"),
     },
   ]);
+});
+
+test("sends HTML next to the text, with the escaped facts first", async () => {
+  const { post, sent } = setup();
+  const token = await signer.sign({
+    ...claims(),
+    workflow_ref: "octo/hello/.github/workflows/a<b>&c.yml@refs/heads/main",
+  });
+  const html = "<table><tr><td>12 😀</td></tr></table>";
+  assert.equal((await post(token, { title: "Report", text: "12", html })).status, 200);
+  assert.ok(sent[0]?.text.endsWith("\n\n12\n"));
+  assert.equal(
+    sent[0]?.html,
+    [
+      "<p>Repository: octo/hello<br>",
+      "Workflow: octo/hello/.github/workflows/a&lt;b&gt;&amp;c.yml@refs/heads/main<br>",
+      "Event: workflow_run<br>",
+      "Run: https://github.com/octo/hello/actions/runs/1001/attempts/2</p>",
+      "<hr>",
+      html,
+      "",
+    ].join("\n"),
+  );
+});
+
+test("takes the longest HTML and text together", async () => {
+  const { post, sent } = setup();
+  const body = { title: "Report", text: "😀".repeat(MAX_TEXT), html: '"'.repeat(MAX_HTML) };
+  assert.equal((await post(await signer.sign(), body)).status, 200);
+  assert.ok(sent[0]?.html?.includes(body.html));
 });
 
 test("the caller can't choose sender, recipient or repository", async () => {
@@ -160,7 +190,10 @@ test("refuses bodies it can't use", async () => {
     { title: " ", text: "" },
     { title: "no text" },
     { title: 1, text: "" },
-    { title: "large", text: "x".repeat(70_000) },
+    { title: "large", text: "x".repeat(600_000) },
+    { title: "html", text: "", html: 1 },
+    { title: "html", text: "", html: null },
+    { title: "html", text: "", html: "x".repeat(MAX_HTML + 1) },
   ]) {
     assert.equal((await post(token, body)).status, 400);
   }

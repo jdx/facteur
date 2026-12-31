@@ -39,10 +39,23 @@ token=$(jq -er .value "$answer")
 echo "::add-mask::$token"
 : >"$answer" # Or it would be printed below if the Worker can't be reached.
 
+# The Worker refuses longer HTML. A mail without it is better than none, so
+# every problem with the file is only a warning. An older Worker ignores HTML.
+html=/dev/null
+if [ -n "${FACTEUR_HTML_FILE:-}" ]; then
+  if ! [ -f "$FACTEUR_HTML_FILE" ] || ! [ -r "$FACTEUR_HTML_FILE" ]; then
+    echo "::warning::facteur can't read html-file, so the mail has only the text"
+  elif [ "$(wc -c <"$FACTEUR_HTML_FILE")" -gt 100000 ]; then
+    echo "::warning::html-file is larger than 100,000 bytes, so the mail has only the text"
+  else
+    html=$FACTEUR_HTML_FILE
+  fi
+fi
+
 # The Worker cuts what is too long as well. This keeps its size limit away.
 status=0
-jq -n --arg title "$FACTEUR_TITLE" --arg text "$FACTEUR_TEXT" \
-  '{title: $title[:500], text: $text[:10001]}' |
+jq -n --arg title "$FACTEUR_TITLE" --arg text "$FACTEUR_TEXT" --rawfile html "$html" \
+  '{title: $title[:500], text: $text[:10001]} + if $html == "" then {} else {html: $html} end' |
   request "$token" -H 'Content-Type: application/json' --data-binary @- "$FACTEUR_URL/" || status=$?
 cat "$answer"
 echo
