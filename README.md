@@ -96,7 +96,9 @@ No key is stored for this. The repository needs:
 
 - the variable `OCTROI_URL`, the address of an [octroi](https://github.com/jdx/octroi) Worker
   with the rules `release-start` and `release-finish` for this repository, as in octroi's
-  README. Until it is set, no release starts
+  README. Until it is set, no release starts. `release-finish` should ask for the environment
+  `octroi`, which only the job `finish` uses. GitHub creates it by itself, and it needs no
+  settings
 - the secrets `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
   `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`, for
   [signing in to Anthropic without a key](https://communique.jdx.dev/guide/github-actions#anthropic-workload-identity-federation).
