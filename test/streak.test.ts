@@ -118,6 +118,15 @@ test("goes on from the newest mark, also if that run stayed quiet", () => {
   assert.equal(send({ ...world, watched: { success: [run(70, "2026-03-03T00:30:00Z")] } }), "result=send");
 });
 
+test("a pass while the mail was being sent counts", () => {
+  const sent = mail("2026-03-01T00:00:10Z");
+  sent.jobs[0]!.started_at = "2026-03-01T00:00:00Z";
+  assert.equal(
+    send({ ...mailed, jobs: { 901: sent }, watched: { success: [run(70, "2026-03-01T00:00:05Z")] } }),
+    "result=send",
+  );
+});
+
 test("goes further back when a run left no mark", () => {
   assert.equal(
     send({ ...mailed, callers: { success: [{ id: 901 }], failure: [{ id: 902 }] },
