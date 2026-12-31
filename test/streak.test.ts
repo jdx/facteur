@@ -31,7 +31,7 @@ type World = {
   since?: string;
 };
 const STATUSES = [
-  "success", "failure", "cancelled", "timed_out", "action_required", "in_progress", "queued", "pending", "requested", "waiting",
+  "success", "failure", "cancelled", "timed_out", "action_required", "startup_failure", "in_progress", "queued", "pending", "requested", "waiting",
 ];
 const REPO = "repos/octo/hello/actions";
 const FAILED = "2026-03-05T00:00:00Z";
@@ -143,6 +143,20 @@ test("sends when there is no mark in the last 50 runs", () => {
   assert.equal(
     send({ ...mailed, callers: { failure: callers }, jobs: { ...jobs, 1001: mail("2026-03-01T00:00:00Z") } }),
     "result=quiet",
+  );
+});
+
+test("sees a pass in a run that couldn't even start when it was repeated", () => {
+  assert.equal(
+    send({
+      ...mailed,
+      watched: { startup_failure: [run(801, FAILED, { conclusion: "startup_failure", run_attempt: 3 })] },
+      attempts: {
+        "801/attempts/1": { conclusion: "failure", updated_at: "2026-03-01T00:00:00Z" },
+        "801/attempts/2": { conclusion: "success", updated_at: "2026-03-03T00:00:00Z" },
+      },
+    }),
+    "result=send",
   );
 });
 
