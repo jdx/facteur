@@ -76,9 +76,12 @@ jobs:
       - name: Look for an earlier mail about this failure
         if: github.event_name == 'workflow_run' && inputs.once
         id: streak
+        # Without an answer, the mail goes out: better one too many.
+        continue-on-error: true
+        timeout-minutes: 4
         uses: $/streak
       - name: Send the mail
-        if: github.event_name == 'workflow_run' && (!inputs.once || steps.streak.outputs.result == 'send')
+        if: github.event_name == 'workflow_run' && !contains(fromJSON('["quiet", "nothing"]'), steps.streak.outputs.result)
         uses: $/
         with:
           url: ${{ inputs.url }}

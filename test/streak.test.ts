@@ -49,7 +49,7 @@ const run = (id: number, updated_at: string, more: Partial<Run> = {}): Run => ({
   id, updated_at, event: "push", run_attempt: 1, ...more,
 });
 
-function send({ watched = {}, callers = {}, jobs = {}, attempts = {}, since = "2026-02-02T00:00:00Z" }: World) {
+function send({ watched = {}, callers = {}, jobs = {}, attempts = {}, since = "2025-12-29T00:00:00Z" }: World) {
   const answers: Record<string, unknown> = { [`${REPO}/runs/1001`]: { workflow_id: 9 }, [`${REPO}/runs/1001/jobs?filter=all&per_page=100`]: { jobs: [] } };
   for (const status of STATUSES) {
     answers[`${REPO}/workflows/9/runs?status=${status}&per_page=50`] = { workflow_runs: callers[status] ?? [] };
@@ -82,8 +82,8 @@ function send({ watched = {}, callers = {}, jobs = {}, attempts = {}, since = "2
   return readFileSync(output, "utf8").trim();
 }
 
-// A mail on March 1. Whatever passed since then can be from January 29 on.
-const mailed = { callers: { success: [{ id: 901 }] }, jobs: { 901: mail("2026-03-01T00:00:00Z") }, since: "2026-01-29T00:00:00Z" };
+// A mail on March 1. Whatever passed since then can be from December 25 on.
+const mailed = { callers: { success: [{ id: 901 }] }, jobs: { 901: mail("2026-03-01T00:00:00Z") }, since: "2025-12-25T00:00:00Z" };
 
 test("sends for the first failure", () => {
   assert.equal(send({}), "result=send");
@@ -113,7 +113,7 @@ test("goes on from the newest mark, also if that run stayed quiet", () => {
     }],
   };
   // Run 901 isn't looked at: the stand-in has no answer for it.
-  const world = { callers, jobs: { 902: quiet }, since: "2026-01-31T00:00:00Z" };
+  const world = { callers, jobs: { 902: quiet }, since: "2025-12-27T00:00:00Z" };
   assert.equal(send(world), "result=quiet");
   assert.equal(send({ ...world, watched: { success: [run(70, "2026-03-03T00:30:00Z")] } }), "result=send");
 });
@@ -219,4 +219,22 @@ test("the names that streak.sh looks for are in the workflow", () => {
   assert.ok(workflow.includes("format('mail ({0}, {1})', github.event.workflow_run.workflow_id, github.event.workflow_run.name)"));
   assert.ok(workflow.includes("- name: Send the mail\n"));
   assert.ok(workflow.includes("- name: Stay quiet\n"));
+});
+
+test("a check that breaks doesn't keep the mail back", () => {
+  const output = join(dir, "output");
+  writeFileSync(join(dir, "answers.json"), JSON.stringify({ answers: {} }));
+  writeFileSync(output, "");
+  const { status } = spawnSync("bash", ["streak/streak.sh"], {
+    env: {
+      PATH: `${dir}:${process.env.PATH}`, ANSWERS: join(dir, "answers.json"), GITHUB_OUTPUT: output,
+      GITHUB_REPOSITORY: "octo/hello", GITHUB_RUN_ID: "1001", WORKFLOW_ID: "5", BRANCH: "main", FAILED_AT: FAILED,
+    },
+  });
+  assert.notEqual(status, 0);
+  assert.equal(readFileSync(output, "utf8"), "");
+  // Then the workflow goes on, and only these two answers stop the mail.
+  const workflow = readFileSync(".github/workflows/workflow-failed.yml", "utf8");
+  assert.ok(workflow.includes("continue-on-error: true"));
+  assert.ok(workflow.includes(`!contains(fromJSON('["quiet", "nothing"]'), steps.streak.outputs.result)`));
 });

@@ -45,11 +45,11 @@ if [[ "$mark" > "$FAILED_AT" ]]; then
 fi
 
 # When the workflow last passed after that, or else after this failure. An
-# older run can have passed since then, but GitHub only lets it be repeated for
-# 30 days. Pull requests say nothing about the branch.
+# older run can have passed since then: GitHub lets it be repeated for 30 days,
+# and a run can take 35. Pull requests say nothing about the branch.
 after=${mark:-$FAILED_AT}
 query=$(jq -rn --arg branch "$BRANCH" --arg after "$after" \
-  '"branch=\($branch | @uri)&created=\(">=\($after | fromdate - 31 * 86400 | todate)" | @uri)&per_page=100"')
+  '"branch=\($branch | @uri)&created=\(">=\($after | fromdate - 66 * 86400 | todate)" | @uri)&per_page=100"')
 runs() {
   gh api --paginate "$repo/workflows/$WORKFLOW_ID/runs?status=$1&$query" |
     jq -c --arg after "$after" '.workflow_runs[] | select((.event | startswith("pull_request") | not) and .updated_at > $after)'
