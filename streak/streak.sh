@@ -18,7 +18,7 @@ answer() {
 # Everything but `skipped`: GitHub lists 1,000 runs at most, and those would
 # take up most of them. Runs of a caller with other jobs can have any of these.
 unfinished=(in_progress queued pending requested waiting)
-failed=(failure cancelled timed_out action_required)
+failed=(failure cancelled timed_out action_required startup_failure)
 
 # The newest mark about this workflow, and since when it holds: from the start of
 # its job, because that run can have missed a pass after that.
