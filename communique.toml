@@ -1,0 +1,22 @@
+context = """
+facteur lets GitHub Actions workflows send their owner mail without a stored key. A workflow
+proves with its OIDC token which repository it is, and a small Cloudflare Worker that people
+host themselves sends the mail. The repository holds two parts, and the notes should say which
+one a change is about: what workflows use (the action, and any reusable workflows), and the
+Worker that people deploy.
+"""
+
+system_extra = """
+Readers run this themselves. Say plainly when they have to deploy the Worker again, change
+wrangler.jsonc or edit a workflow, and how. Name every change to who can send or where a mail
+can go. facteur is before 1.0, so don't imply that it is finished. No marketing language. Show
+workflow examples with a full commit SHA, never a tag.
+"""
+
+[defaults]
+emoji = false
+
+[release]
+version_command = "node scripts/release.ts prepare"
+checks = ["Tests"]
+title = "chore: release v{version}"
