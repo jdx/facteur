@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Env, handle } from "../src/handler.ts";
-import { MAX_HTML, MAX_TEXT, MAX_TITLE, recipient } from "../src/mail.ts";
+import { MAX_HTML_BYTES, MAX_TEXT, MAX_TITLE, recipient } from "../src/mail.ts";
 import { Verifier } from "../src/token.ts";
 import { AUDIENCE, claims, createSigner } from "./github.ts";
 
@@ -90,9 +90,16 @@ test("sends HTML next to the text, with the escaped facts first", async () => {
 
 test("takes the longest HTML and text together", async () => {
   const { post, sent } = setup();
-  const body = { title: "Report", text: "😀".repeat(MAX_TEXT), html: '"'.repeat(MAX_HTML) };
+  const body = { title: "Report", text: "😀".repeat(MAX_TEXT), html: '"'.repeat(MAX_HTML_BYTES) };
   assert.equal((await post(await signer.sign(), body)).status, 200);
   assert.ok(sent[0]?.html?.includes(body.html));
+});
+
+test("counts the HTML in bytes", async () => {
+  const { post, sent } = setup();
+  const html = "é".repeat(MAX_HTML_BYTES / 2);
+  assert.equal((await post(await signer.sign(), { title: "Report", text: "", html })).status, 200);
+  assert.ok(sent[0]?.html?.includes(html));
 });
 
 test("the caller can't choose sender, recipient or repository", async () => {
@@ -193,7 +200,8 @@ test("refuses bodies it can't use", async () => {
     { title: "large", text: "x".repeat(600_000) },
     { title: "html", text: "", html: 1 },
     { title: "html", text: "", html: null },
-    { title: "html", text: "", html: "x".repeat(MAX_HTML + 1) },
+    { title: "html", text: "", html: "x".repeat(MAX_HTML_BYTES + 1) },
+    { title: "html", text: "", html: "é".repeat(MAX_HTML_BYTES / 2 + 1) },
   ]) {
     assert.equal((await post(token, body)).status, 400);
   }

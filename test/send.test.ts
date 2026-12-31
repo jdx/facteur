@@ -19,6 +19,8 @@ const sent: { subject: string; text: string; html?: string }[] = [];
 let failures = 0;
 let tokenFailures = 0;
 let page = false;
+let requests = 0;
+let bodyLimit = Infinity;
 let tokensAsked = 0;
 let lastToken = "";
 let url = "";
@@ -38,6 +40,11 @@ const server = createServer(async (req, res) => {
     return;
   }
   const body = await text(req);
+  requests++;
+  if (body.length > bodyLimit) {
+    res.writeHead(400).end('{"error":"body is too large"}');
+    return;
+  }
   if (failures > 0) {
     failures--;
     res.writeHead(503).end('{"error":"down"}');
@@ -132,6 +139,41 @@ test("sends only the text when the HTML can't be used", async () => {
     assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
     assert.equal(sent[0]?.html, undefined);
   }
+});
+
+test("sends only the text when the Worker refuses the HTML", async () => {
+  const file = join(dir, "refused.html");
+  const cases = [
+    // Six times as large in JSON, so over the limit of the body.
+    { html: "\u001b".repeat(100_000), limit: Infinity },
+    // A Worker from before HTML.
+    { html: "x".repeat(70_000), limit: 64 * 1024 },
+  ];
+  for (const { html, limit } of cases) {
+    sent.length = 0;
+    requests = 0;
+    bodyLimit = limit;
+    await writeFile(file, html);
+    const { code, out, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+    bodyLimit = Infinity;
+    assert.equal(code, 0, err);
+    assert.match(out, /body is too large[^]*::warning::/);
+    assert.equal(requests, 2);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0]?.text.endsWith("\n\nplain\n"));
+    assert.equal(sent[0]?.html, undefined);
+  }
+});
+
+test("keeps the HTML when the Worker is down for a moment", async () => {
+  sent.length = 0;
+  failures = 1;
+  const file = join(dir, "again.html");
+  await writeFile(file, "<p>again</p>");
+  const { code, err } = await run({ FACTEUR_TEXT: "plain", FACTEUR_HTML_FILE: file });
+  assert.equal(code, 0, err);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0]?.html ?? "", /again/);
 });
 
 test("tries again when the Worker is down for a moment", async () => {

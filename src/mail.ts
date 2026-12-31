@@ -4,7 +4,7 @@ import type { Run } from "./token.ts";
 export const MAX_BODY_BYTES = 512 * 1024;
 export const MAX_TITLE = 150;
 export const MAX_TEXT = 10_000;
-export const MAX_HTML = 100_000;
+export const MAX_HTML_BYTES = 100_000;
 
 export interface Message {
   title: string;
@@ -29,7 +29,7 @@ export async function readMessage(request: Request): Promise<Message | string> {
   if (html === undefined) return { title, text };
   if (typeof html !== "string") return "html is not a string";
   // Not cut like the text, because half a page of HTML can be unreadable.
-  if (html.length > MAX_HTML) return "html is too long";
+  if (new TextEncoder().encode(html).byteLength > MAX_HTML_BYTES) return "html is too long";
   return { title, text, html };
 }
 

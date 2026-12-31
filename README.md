@@ -64,9 +64,10 @@ token stand above the HTML too, but its styles could hide or imitate them. Only 
 version is safe from that. Escape everything in the HTML that you don't control, such as
 names and titles.
 
-The file can have at most 100,000 bytes. If it is larger or missing, the step prints a
-warning and sends only the text. HTML needs a Worker from facteur 0.1.1 or later. An older
-one sends the text and says nothing.
+The file can have at most 100,000 bytes. If it is larger or missing, or if the Worker
+doesn't accept the mail with it, the step prints a warning and sends only the text. HTML
+needs a Worker from facteur 0.1.1 or later. An older one sends only the text, often without
+a warning.
 
 ## When a workflow fails
 
