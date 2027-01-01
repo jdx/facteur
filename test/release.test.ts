@@ -60,11 +60,27 @@ test("prepare sets the version in a real repository, and does nothing without ch
 
 test("in the release workflow, only the job that asks octroi uses the environment in its rule", () => {
   const jobs = readFileSync(".github/workflows/release.yml", "utf8").split(/^  (?=[\w-]+:)/m).slice(1);
-  const asks = (job: string) => /^ +rule: release-finish$/m.test(job);
+  const asks = (job: string) => /^ +rule: release-finish-main$/m.test(job);
   assert.equal(jobs.filter(asks).length, 1);
   for (const job of jobs) {
     if (asks(job)) assert.match(job, /^    environment: octroi$/m);
     // Not even the word, so that no way to write the environment is missed.
     else assert.doesNotMatch(job, /octroi/, job.split("\n")[0]);
+  }
+});
+
+test("the release environment protects publication of the tested commit", () => {
+  const workflow = readFileSync(".github/workflows/release.yml", "utf8");
+  const jobs = workflow.split("\njobs:\n")[1]!.split(/^  (?=[\w-]+:)/m).slice(1);
+  const job = (name: string) => jobs.find((text) => text.startsWith(name + ":\n")) ?? "";
+  const publish = job("publish");
+  assert.deepEqual(jobs.filter((text) => /contents: write/.test(text)), [publish]);
+  assert.match(publish, /^    environment: release$/m);
+  assert.match(publish, /gh release create "\$TAG" --target "\$COMMIT"/);
+  const commit = "${{ needs.plan.outputs.commit }}";
+  for (const [name, field] of Object.entries({
+    test: "ref", notes: "commit", review: "commit", publish: "COMMIT", finish: "tested-commit",
+  })) {
+    assert.ok(job(name).includes(field + ": " + commit), name);
   }
 });
