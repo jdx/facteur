@@ -1,48 +1,39 @@
-# Tests a release branch, publishes its commit and merges it back into main.
-# start-release.yml makes the branch. If a run stops halfway, repeat its failed jobs.
+# Run on main with the release branch as input. After resolving a merge
+# conflict, dispatch again to test the new head and merge the published release.
 name: release
 
 on:
-  push:
-    branches: ["release/**"]
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Release branch, such as release/1.2.3
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: publish-release
   cancel-in-progress: false
 
 jobs:
-  # Resolving a conflict pushes to the branch again, after the release is out.
-  # That push only runs the tests and then merges the release back.
   plan:
-    if: github.repository == 'jdx/facteur'
+    if: github.repository == 'jdx/facteur' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+      id-token: write # signs in to the release site
     outputs:
-      tag: ${{ steps.plan.outputs.tag }}
-      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.release.outputs.tag }}
+      commit: ${{ steps.release.outputs.commit }}
+      publish: ${{ steps.release.outputs.publish }}
     steps:
-      - id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="v${GITHUB_REF_NAME#release/}"
-          publish=true
-          # This finds published releases only, no drafts and no tag without a release.
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq .html_url; then
-            publish=false
-          else
-            # Something else couldn't be merged back.
-            message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .commit.message)
-            if ! grep -q '^Release-source: ' <<<"$message"; then
-              echo "::error::start-release didn't make $GITHUB_SHA. Merge the change into main and start the release again, with replace"
-              exit 1
-            fi
-          fi
-          printf 'tag=%s\npublish=%s\n' "$tag" "$publish" | tee -a "$GITHUB_OUTPUT"
+      - uses: jdx/communique/release-commit@v1.19.0
+        id: release
+        with:
+          branch: ${{ inputs.branch }}
+          site: https://releases.jdx.dev
 
   test:
     needs: plan
@@ -51,10 +42,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - uses: jdx/mise-action@v5.6.2
       - run: mise run test
       - run: mise run lint
 
@@ -63,46 +55,52 @@ jobs:
     needs: [plan, test]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
+      id-token: write # signs in to Claude and to the release site
       issues: read
       pull-requests: read
-      id-token: write # signing in to Anthropic without a stored key
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: jdx/communique/release-notes@v1.19.0
         with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          install: false
-          cache: false
-      - name: Write the notes
+          tag: ${{ needs.plan.outputs.tag }}
+          commit: ${{ needs.plan.outputs.commit }}
+          site: https://releases.jdx.dev
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          # These only identify the account. As secrets, they stay out of the public logs.
           ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
-          ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
           ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
           ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          mise x communique@1.14.3 -- communique generate "$TAG" --draft "$RUNNER_TEMP/draft.json"
-          mkdir notes
-          jq -er .release_title "$RUNNER_TEMP/draft.json" > notes/title.txt
-          jq -er .release_body "$RUNNER_TEMP/draft.json" > notes/notes.md
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+
+  # Looks for obvious malware and shows its report on the release site, never in
+  # this log. It only informs, so nothing waits for it.
+  review:
+    needs: [plan, test]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write # signs in to Claude and to the release site
+    steps:
+      - uses: jdx/communique/release-review@v1.19.0
         with:
-          name: notes
-          path: notes/*
-          if-no-files-found: error
-          retention-days: 14
+          commit: ${{ needs.plan.outputs.commit }}
+          site: https://releases.jdx.dev
+          # Dollars.
+          max-cost: "5"
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
 
   publish:
     needs: [plan, notes]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: release
     # Shared with start-release, so that this release isn't replaced meanwhile.
     concurrency:
       group: release-branch
@@ -110,28 +108,30 @@ jobs:
     permissions:
       contents: write
     env:
+      BRANCH: ${{ inputs.branch }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.plan.outputs.tag }}
     steps:
       - name: Stop if the branch was replaced
         run: |
-          head=$(gh api "repos/$GH_REPO/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
-          [ "$head" = "$GITHUB_SHA" ] || { echo "::error::$GITHUB_REF_NAME is now at $head"; exit 1; }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/$BRANCH" --jq .object.sha)
+          [ "$head" = "$COMMIT" ] || { echo "::error::$BRANCH is now at $head"; exit 1; }
+      - uses: actions/download-artifact@v8.0.2
         with:
           name: notes
           path: notes
       # This also makes the tag. If an earlier try got this far, there is nothing left to do.
       - name: Publish
         run: |
-          released=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
-          if [ -n "$released" ] && [ "$released" != "$GITHUB_SHA" ]; then
+          released=$(gh api --paginate "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          if [ -n "$released" ] && [ "$released" != "$COMMIT" ]; then
             echo "::error::$TAG is on $released already"
             exit 1
           fi
           if ! gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '"Published already: " + .html_url'; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "$(cat notes/title.txt)" --notes-file notes/notes.md
+            gh release create "$TAG" --target "$COMMIT" --title "$(cat notes/title.txt)" --notes-file notes/notes.md
           fi
 
   finish:
@@ -141,26 +141,31 @@ jobs:
       (needs.publish.result == 'success' ||
       (needs.publish.result == 'skipped' && needs.plan.outputs.publish == 'false'))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # The rule asks for this environment. Otherwise `notes`, which has an OIDC
-    # token for something else, could get this job's token too.
+    timeout-minutes: 40
+    # The rule asks for this environment. Otherwise the other jobs, which have an
+    # OIDC token for something else, could get this job's token too.
     environment: octroi
     permissions:
       contents: read
       id-token: write # octroi
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      # With the built-in token, the merge would start no CI on main, and the
+      # With the built-in token, the merge would start no checks on main, and the
       # next release couldn't start from it.
-      - uses: jdx/octroi@0434f8ba3aa5d49acdfd54c88392d45c60d6ead9 # main, after v0.1.0
+      - uses: jdx/octroi@v0.1.1
         id: octroi
         with:
           url: ${{ vars.OCTROI_URL }}
-          rule: release-finish
-      # On a release branch, this only merges the commit of this run.
-      - uses: jdx/communique/release-finish@5fdee3e783d1a002c799911781524766c6844519 # v1.14.3
+          rule: release-finish-main
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      # Looks for a conflict, waits for the checks that main requires, and merges.
+      # Only the tested commit is merged. A newer one needs a run of its own.
+      - uses: jdx/communique/release-finish@v1.19.0
         with:
           token: ${{ steps.octroi.outputs.token }}
+          release: ${{ needs.plan.outputs.tag }}
+          tested-commit: ${{ needs.plan.outputs.commit }}
+          wait: true

@@ -146,19 +146,26 @@ facteur makes its own releases with
 [communique](https://communique.jdx.dev/guide/release-branches). `start-release` runs every
 day and starts one if the last release is a week old and something was fixed or added since.
 Run it by hand to release sooner, which is also how the first one starts. It takes a commit
-of `main` that passed CI and puts it on `release/VERSION`. `release` tests that branch,
-writes the notes, publishes, and merges it back. It never deploys a Worker.
+of `main` that passed CI and puts it on `release/VERSION`.
+It starts `release.yml` on `main` with that branch as input. The workflow tests one commit,
+sends its notes and an advisory review to [the release site](https://releases.jdx.dev),
+and waits for passkey confirmation before publishing that commit. It then merges the
+tested commit back into `main`. It never deploys a Worker.
 
-No key is stored for this. The repository needs:
+Repeat failed jobs to resume a release. After resolving a merge conflict on an already
+published release branch, start `release.yml` again on `main` with that branch. An existing
+tag skips publication, so the new run only tests and merges back.
 
-- the variable `OCTROI_URL`, the address of an [octroi](https://github.com/jdx/octroi) Worker
-  with the rules `release-start` and `release-finish` for this repository, as in octroi's
-  README. Until it is set, no release starts. `release-finish` should ask for the environment
-  `octroi`, which only the job `finish` uses. GitHub creates it by itself, and it needs no
-  settings
-- the secrets `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
-  `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`, for
+Before enabling releases, configure the following.
+
+- Install the [release site App](https://communique.jdx.dev/guide/release-site) and enable
+  its deployment protection rule on the `release` environment. Allow only the branch `main`
+  and disable administrator bypass. An environment name alone does not require a passkey.
+- Set `OCTROI_URL` to the [Octroi](https://github.com/jdx/octroi) Worker with rules
+  `release-start` and `release-finish-main`. The latter must require a manual dispatch
+  of `release.yml` on `main` in the `octroi` environment. Only the merge job uses it.
+- Set the secrets `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`,
+  `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID` for
   [signing in to Anthropic without a key](https://communique.jdx.dev/guide/github-actions#anthropic-workload-identity-federation).
-  They are IDs, not keys, and are secrets only to keep them out of the logs. The rule's
-  subject must end in `:ref:refs/heads/release/*`
-- merge commits allowed in its settings, because the tag has to stay in the history of `main`
+  Allow `release.yml` on `main` for both notes and review.
+- Allow merge commits so the tag stays in the history of `main`.
