@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { parse } from "yaml";
 import { isDue, nextVersion } from "../scripts/release.ts";
 
 const commit = (subject: string, body = "") => ({ subject, body });
@@ -58,13 +59,45 @@ test("prepare sets the version in a real repository, and does nothing without ch
   assert.equal(prepare(), "0.1.1\n");
 });
 
-test("in the release workflow, only the job that asks octroi uses the environment in its rule", () => {
-  const jobs = readFileSync(".github/workflows/release.yml", "utf8").split(/^  (?=[\w-]+:)/m).slice(1);
-  const asks = (job: string) => /^ +rule: release-finish$/m.test(job);
-  assert.equal(jobs.filter(asks).length, 1);
-  for (const job of jobs) {
-    if (asks(job)) assert.match(job, /^    environment: octroi$/m);
-    // Not even the word, so that no way to write the environment is missed.
-    else assert.doesNotMatch(job, /octroi/, job.split("\n")[0]);
+type Step = { uses?: string; with?: Record<string, string>; run?: string };
+type Job = {
+  permissions?: Record<string, string> | string;
+  environment?: string | { name: string };
+  env?: Record<string, string>;
+  steps: Step[];
+};
+const workflow = parse(readFileSync(".github/workflows/release.yml", "utf8"));
+const jobs: Record<string, Job> = workflow.jobs;
+const action = (job: string, name: string) => {
+  const steps = jobs[job]!.steps.filter((step) => step.uses?.startsWith(name + "@"));
+  assert.equal(steps.length, 1, name);
+  return steps[0]!.with;
+};
+
+test("only the finish job can ask Octroi for a merge token", () => {
+  assert.equal(action("finish", "jdx/octroi")?.rule, "release-finish-main");
+  assert.equal(jobs.finish!.environment, "octroi");
+  for (const [name, job] of Object.entries(jobs)) {
+    if (name !== "finish") assert.doesNotMatch(JSON.stringify(job), /octroi/i, name);
   }
+});
+
+test("only the release environment can publish the tested commit", () => {
+  assert.deepEqual(workflow.permissions, {});
+  for (const [name, job] of Object.entries(jobs)) {
+    const permissions = job.permissions ?? workflow.permissions;
+    const writable = permissions === "write-all" || permissions.contents === "write";
+    assert.equal(writable, name === "publish", name);
+  }
+  const publish = jobs.publish!;
+  assert.equal(publish.environment, "release");
+  assert.ok(publish.steps.some((step) => /^ *gh release create "\$TAG" --target "\$COMMIT"/m.test(step.run ?? "")));
+
+  const sha = "${{ needs.plan.outputs.commit }}";
+  assert.equal(action("test", "actions/checkout")?.ref, sha);
+  assert.equal(action("notes", "jdx/communique/release-notes")?.commit, sha);
+  assert.equal(action("review", "jdx/communique/release-review")?.commit, sha);
+  assert.equal(publish.env?.COMMIT, sha);
+  assert.equal(action("finish", "actions/checkout")?.ref, sha);
+  assert.equal(action("finish", "jdx/communique/release-finish")?.["tested-commit"], sha);
 });
