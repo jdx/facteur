@@ -76,11 +76,11 @@ test("the release environment protects publication of the tested commit", () => 
   const publish = job("publish");
   assert.deepEqual(jobs.filter((text) => /contents: write/.test(text)), [publish]);
   assert.match(publish, /^    environment: release$/m);
-  assert.match(publish, /gh release create "\$TAG" --target "\$COMMIT"/);
+  assert.match(publish, /^ +gh release create "\$TAG" --target "\$COMMIT"/m);
   const commit = "${{ needs.plan.outputs.commit }}";
   for (const [name, field] of Object.entries({
     test: "ref", notes: "commit", review: "commit", publish: "COMMIT", finish: "tested-commit",
   })) {
-    assert.ok(job(name).includes(field + ": " + commit), name);
+    assert.ok(job(name).split("\n").some((line) => line.trim() === field + ": " + commit), name);
   }
 });
