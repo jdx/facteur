@@ -1,3 +1,5 @@
+min_version = "2026.12.23"
+
 [tools]
 aube = { version = "latest", minimum_release_age = "0s" }
 node = "24"
@@ -22,3 +24,15 @@ run = [
 description = "Deploy by hand with your own wrangler.jsonc"
 depends = ["test"]
 run = "aube exec wrangler deploy"
+
+[upgrade_prs]
+extends = "git::https://github.com/jdx/workflows.git//upgrade-prs.toml"
+schedule = "friday"
+
+[upgrade_prs.groups.node]
+tools = ["node"]
+
+[upgrade_prs.groups.node-major]
+tools = ["node"]
+bump = true
+automerge = false
